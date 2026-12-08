@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom URL Speedometer</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+        body {
+            background: transparent;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        #speedo-root {
+            position: fixed;
+            bottom: 28px;
+            right: 28px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+            transform-origin: bottom right;
+            transition: transform 0.15s ease-out;
+        }
+
+        /* Indikator Musik Saja (Audio-Only) */
+        #audio-badge {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            background: rgba(18, 18, 21, 0.92);
+            border: 1px solid rgba(34, 229, 92, 0.45);
+            color: #22e55c;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 999px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+        }
+
+        /* Container YouTube */
+        #yt-container {
+            display: none;
+            width: 256px;
+            height: 144px;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 1px solid rgba(34, 229, 92, 0.45);
+            background: rgba(15, 15, 18, 0.95);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Mode tanpa video: layar disembunyikan, audio tetap jalan */
+        #yt-container.audio-only {
+            display: block !important;
+            position: fixed;
+            width: 1px;
+            height: 1px;
+            opacity: 0.001;
+            pointer-events: none;
+            bottom: 0;
+            right: 0;
+        }
+
+        /* Kartu Speedometer */
+        .card {
+            width: 240px;
+            background: rgba(20, 20, 23, 0.93);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 22px;
+            padding: 16px 15px 13px;
+            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.7);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+
+        .cfg-btn {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05);
+            color: #aeaeb2;
+            font-size: 11px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.15s;
+        }
+
+        .cfg-btn:hover { color: #22e55c; border-color: rgba(34,229,92,0.4); }
+
+        .gauge-wrap {
+            position: relative;
+            width: 186px;
+            height: 142px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        svg.gauge {
+            width: 186px;
+            height: 186px;
+            transform: rotate(135deg);
+            overflow: visible;
+        }
+
+        .arc-bg {
+            fill: none;
+            stroke: rgba(255,255,255,0.12);
+            stroke-width: 11;
+            stroke-linecap: round;
+            stroke-dasharray: 424 565;
+        }
+
+        .arc-val {
+            fill: none;
+            stroke: #22e55c;
+            stroke-width: 11;
+            stroke-linecap: round;
+            stroke-dasharray: 0 565;
+            filter: drop-shadow(0 0 6px rgba(34, 229, 92, 0.5));
+            transition: stroke-dasharray 0.08s linear, stroke 0.2s;
+        }
+
+        .center-readout {
+            position: absolute;
+            top: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .gear-pill {
+            background: #101012;
+            border: 1px solid rgba(255,255,255,0.08);
+            color: #22e55c;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            font-size: 13px;
+            padding: 2px 9px;
+            border-radius: 6px;
+            margin-bottom: 5px;
+        }
+
+        .speed-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 44px;
+            font-weight: 800;
+            color: #fff;
+            line-height: 1;
+        }
+
+        .speed-lbl {
+            font-size: 10px;
+            font-weight: 700;
+            color: #8e8e93;
+            letter-spacing: 1.5px;
+            margin-top: 4px;
+        }
+
+        .odo-panel {
+            background: #101012;
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 10px;
+            padding: 6px 14px;
+            width: 84%;
+            text-align: center;
+            margin-top: -6px;
+            margin-bottom: 12px;
+        }
+
+        .odo-title {
+            font-size: 9px;
+            font-weight: 700;
+            color: #8e8e93;
+            letter-spacing: 1px;
+        }
+
+        .odo-dot {
+            display: inline-block;
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: #22e55c;
+            margin: 0 4px 1px;
+        }
+
+        .odo-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            font-weight: 700;
+            color: #f5f5f7;
+            letter-spacing: 2px;
+            margin-top: 2px;
+        }
+
+        .bars {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+            margin-bottom: 11px;
+        }
+
+        .bar-col { flex: 1; }
+
+        .bar-top {
+            display: flex;
+            justify-content: space-between;
+            font-size: 9px;
+            font-weight: 700;
+            color: #aeaeb2;
+            margin-bottom: 4px;
+        }
+
+        .bar-bg {
+            height: 6px;
+            width: 100%;
+            background: rgba(255,255,255,0.12);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .bar-fill {
+            height: 100%;
+            width: 100%;
+            background: #22e55c;
+            border-radius: 4px;
+            transition: width 0.2s ease, background 0.2s;
+        }
+
+        .icons-row {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            padding: 2px 6px 0;
+            font-size: 13px;
+            color: #48484a;
+        }
+
+        .on-green { color: #22e55c; }
+        .on-red { color: #ff453a; }
+        .blink { animation: blinkAnim 0.7s infinite; color: #22e55c; }
+        @keyframes blinkAnim { 50% { opacity: 0.2; } }
+
+        /* Modal Pengaturan */
+        #modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 330px;
+            background: rgba(18, 18, 21, 0.97);
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 16px;
+            padding: 18px;
+            color: #fff;
+            z-index: 9999;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+        }
+
+        .modal-head {
+            font-size: 14px;
+            font-weight: 800;
+            color: #22e55c;
+            margin-bottom: 14px;
+        }
+
+        .field { margin-bottom: 12px; }
+        .field label { display: block; font-size: 11px; color: #aeaeb2; margin-bottom: 5px; }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 8px 10px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.16);
+            background: #0e0e11;
+            color: #fff;
+            font-size: 12px;
+        }
+
+        input[type="range"] { width: 100%; accent-color: #22e55c; }
+
+        .actions { display: flex; gap: 6px; margin-top: 8px; }
+        .actions button {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .b-vid { background: #22e55c; color: #0b0b0d; }
+        .b-aud { background: #26262b; color: #22e55c; border: 1px solid #22e55c; }
+        .b-off { background: #ff453a; color: #fff; }
+        .b-done { width: 100%; margin-top: 8px; padding: 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.12); color: #fff; font-weight: 700; font-size: 11px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="speedo-root">
+        <div id="audio-badge">
+            <i class="fa-solid fa-music fa-bounce"></i>
+            <span>YouTube Audio Aktif</span>
+        </div>
+
+        <div id="yt-container">
+            <iframe id="yt-frame" width="100%" height="100%" src="" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+        </div>
+
+        <div class="card">
+            <button class="cfg-btn" title="Pengaturan Ukuran & YouTube" onclick="toggleModal(true)">
+                <i class="fa-solid fa-gear"></i>
+            </button>
+
+            <div class="gauge-wrap">
+                <svg class="gauge" viewBox="0 0 200 200">
+                    <circle class="arc-bg" cx="100" cy="100" r="90"></circle>
+                    <circle id="arc-speed" class="arc-val" cx="100" cy="100" r="90"></circle>
+                </svg>
+                <div class="center-readout">
+                    <div id="gear" class="gear-pill">N</div>
+                    <div id="speed" class="speed-num">0</div>
+                    <div id="unit" class="speed-lbl">MPH</div>
+                </div>
+            </div>
+
+            <div class="odo-panel">
+                <div class="odo-title">ODO <span class="odo-dot"></span> MILES</div>
+                <div id="odo" class="odo-num">0000010</div>
+            </div>
+
+            <div class="bars">
+                <div class="bar-col">
+                    <div class="bar-top">
+                        <span><i class="fa-solid fa-gas-pump"></i> FUEL</span>
+                        <span id="fuel-txt">100%</span>
+                    </div>
+                    <div class="bar-bg"><div id="fuel-bar" class="bar-fill"></div></div>
+                </div>
+                <div class="bar-col">
+                    <div class="bar-top">
+                        <span><i class="fa-solid fa-heart"></i> ENGINE</span>
+                        <span id="eng-txt">100%</span>
+                    </div>
+                    <div class="bar-bg"><div id="eng-bar" class="bar-fill"></div></div>
+                </div>
+            </div>
+
+            <div class="icons-row">
+                <i id="ind-l" class="fa-solid fa-caret-left"></i>
+                <i id="ico-light" class="fa-solid fa-lightbulb"></i>
+                <i id="ico-lock" class="fa-solid fa-lock-open on-red"></i>
+                <i id="ico-belt" class="fa-solid fa-user-shield"></i>
+                <i id="ind-r" class="fa-solid fa-caret-right"></i>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal">
+        <div class="modal-head"><i class="fa-solid fa-sliders"></i> Ukuran & YouTube Player</div>
+        <div class="field">
+            <label>Ukuran Speedometer: <strong id="size-pct">100%</strong></label>
+            <input type="range" id="size-range" min="0.6" max="1.5" step="0.05" value="1">
+        </div>
+        <div class="field">
+            <label>Link YouTube</label>
+            <input type="text" id="yt-input" placeholder="https://youtube.com/watch?v=...">
+        </div>
+        <div class="actions">
+            <button class="b-vid" onclick="startYT('video')"><i class="fa-solid fa-tv"></i> Video</button>
+            <button class="b-aud" onclick="startYT('audio')"><i class="fa-solid fa-headphones"></i> Musik Saja</button>
+            <button class="b-off" onclick="stopYT()"><i class="fa-solid fa-stop"></i></button>
+        </div>
+        <button class="b-done" onclick="toggleModal(false)">Tutup</button>
+    </div>
+
+    <script>
+        const root = document.getElementById('speedo-root');
+        const modal = document.getElementById('modal');
+        const sizeRange = document.getElementById('size-range');
+        const sizePct = document.getElementById('size-pct');
+        const ytCont = document.getElementById('yt-container');
+        const ytFrame = document.getElementById('yt-frame');
+        const audioBadge = document.getElementById('audio-badge');
+
+        const savedSize = localStorage.getItem('customSpeedoSize') || '1';
+        sizeRange.value = savedSize;
+        setScale(savedSize);
+
+        sizeRange.addEventListener('input', (e) => {
+            setScale(e.target.value);
+            localStorage.setItem('customSpeedoSize', e.target.value);
+        });
+
+        function setScale(v) {
+            root.style.transform = `scale(${v})`;
+            sizePct.innerText = Math.round(v * 100) + '%';
+        }
+
+        function toggleModal(show) {
+            modal.style.display = show ? 'block' : 'none';
+        }
+
+        function getYTId(url) {
+            const m = url.match(/^.*((youtu.be\/)|(v\/)|(\/u\/\w\/)|(embed\/)|(watch\?))\??v?=?([^#&?]*).*/);
+            return (m && m[7].length === 11) ? m[7] : null;
+        }
+
+        function startYT(mode) {
+            const id = getYTId(document.getElementById('yt-input').value.trim());
+            if (!id) return;
+            ytFrame.src = `https://www.youtube.com/embed/${id}?autoplay=1&loop=1&playlist=${id}`;
+            if (mode === 'video') {
+                ytCont.classList.remove('audio-only');
+                ytCont.style.display = 'block';
+                audioBadge.style.display = 'none';
+            } else {
+                ytCont.style.display = 'block';
+                ytCont.classList.add('audio-only');
+                audioBadge.style.display = 'flex';
+            }
+        }
+
+        function stopYT() {
+            ytFrame.src = '';
+            ytCont.style.display = 'none';
+            ytCont.classList.remove('audio-only');
+            audioBadge.style.display = 'none';
+        }
+
+        // Menerima data dari NUI / script kendaraan FiveM
+        window.addEventListener('message', (event) => {
+            const d = event.data || {};
+            if (typeof d.show === 'boolean') {
+                root.style.display = d.show ? 'flex' : 'none';
+            }
+
+            const spd = Number(d.speed ?? d.mph ?? d.kmh ?? 0);
+            if (!Number.isNaN(spd)) {
+                const rounded = Math.max(0, Math.round(spd));
+                document.getElementById('speed').innerText = rounded;
+                const arc = document.getElementById('arc-speed');
+                arc.style.strokeDasharray = `${(Math.min(rounded, 160) / 160) * 424} 565`;
+                arc.style.stroke = rounded > 120 ? '#ff453a' : '#22e55c';
+            }
+
+            if (d.gear !== undefined) document.getElementById('gear').innerText = d.gear;
+            if (d.unit) document.getElementById('unit').innerText = String(d.unit).toUpperCase();
+            if (d.odo !== undefined || d.mileage !== undefined) {
+                document.getElementById('odo').innerText = String(d.odo ?? d.mileage).padStart(7, '0');
+            }
+
+            const fuel = Number(d.fuel);
+            if (!Number.isNaN(fuel)) {
+                const f = Math.max(0, Math.min(100, Math.round(fuel)));
+                document.getElementById('fuel-txt').innerText = f + '%';
+                document.getElementById('fuel-bar').style.width = f + '%';
+                document.getElementById('fuel-bar').style.background = f < 20 ? '#ff453a' : '#22e55c';
+            }
+
+            const eng = Number(d.engine ?? d.engineHealth);
+            if (!Number.isNaN(eng)) {
+                const e = Math.max(0, Math.min(100, Math.round(eng)));
+                document.getElementById('eng-txt').innerText = e + '%';
+                document.getElementById('eng-bar').style.width = e + '%';
+                document.getElementById('eng-bar').style.background = e < 35 ? '#ff453a' : '#22e55c';
+            }
+
+            if (d.lights !== undefined) {
+                document.getElementById('ico-light').className = d.lights ? 'fa-solid fa-lightbulb on-green' : 'fa-solid fa-lightbulb';
+            }
+            if (d.locked !== undefined) {
+                document.getElementById('ico-lock').className = d.locked ? 'fa-solid fa-lock on-green' : 'fa-solid fa-lock-open on-red';
+            }
+            if (d.seatbelt !== undefined) {
+                document.getElementById('ico-belt').className = d.seatbelt ? 'fa-solid fa-user-shield on-green' : 'fa-solid fa-user-shield';
+            }
+            if (d.indicator !== undefined) {
+                const ind = Number(d.indicator);
+                document.getElementById('ind-l').className = (ind === 1 || ind === 3) ? 'fa-solid fa-caret-left blink' : 'fa-solid fa-caret-left';
+                document.getElementById('ind-r').className = (ind === 2 || ind === 3) ? 'fa-solid fa-caret-right blink' : 'fa-solid fa-caret-right';
+            }
+        });
+    </script>
+</body>
+</html>
